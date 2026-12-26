@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($ApkPath)) {
-    $ApkPath = Join-Path $repoRoot "dist\expense-tracker-1.0.0-debug.apk"
+    $ApkPath = Join-Path $repoRoot "dist\expense-tracker-1.1.0-debug.apk"
 }
 if (-not (Test-Path -LiteralPath $ApkPath)) {
     throw "APK not found: $ApkPath. Build it first with .\gradlew.bat :app:assembleDebug"

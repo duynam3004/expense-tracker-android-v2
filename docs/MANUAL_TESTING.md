@@ -1,6 +1,6 @@
 # Manual Testing on a Physical Android Device
 
-The app is installed from `dist/expense-tracker-1.0.0-debug.apk` (debug-signed, `minSdk 26`, `targetSdk 37`). These instructions were executed on 2026-12-26 on a physical Xiaomi 25080RABDG; the results are recorded in [Execution record](#5-execution-record).
+The app is installed from `dist/expense-tracker-1.1.0-debug.apk` (debug-signed, `minSdk 26`, `targetSdk 37`). The v1.0.0 checklist was executed on 2026-12-26 on a physical Xiaomi 25080RABDG; those results are recorded in [Execution record](#5-execution-record).
 
 ## 1. Connect a device
 
@@ -30,7 +30,7 @@ From the repository root, either run the helper script:
 Or use adb directly:
 
 ```powershell
-adb install -r .\dist\expense-tracker-1.0.0-debug.apk
+adb install -r .\dist\expense-tracker-1.1.0-debug.apk
 adb shell am start -n com.example.expensetracker/.MainActivity
 ```
 
@@ -49,7 +49,9 @@ Record pass/fail and any notes while working through these steps. The app starts
 | 3 | Enter amount `12.345`, description `Coffee`, choose **Food & Drink**, tap **Save expense**. | Amount error “Use no more than 2 decimal places”. Nothing is saved. | FR-02 |
 | 4 | Enter amount `0`, description `Coffee`, choose **Food & Drink**, tap **Save expense**. | Amount error “Amount must be greater than zero”. Nothing is saved. | FR-02 |
 | 5 | Enter amount `12,50` (comma decimal), description `Lunch with team`, choose **Food & Drink**, tap **Save expense**. | Returns to home. Total is `$12.50`, count is `1 expense`, and the row shows “Lunch with team”, “Food & Drink”, `-$12.50`, and a timestamp. | FR-01, FR-02, FR-03, FR-04, FR-05 |
-| 6 | Add `2.50`, description `Metro ticket`, category **Transport**. | Total is `$15.00`, count is `2 expenses`; newest row appears first. | FR-04, FR-05 |
+| 6 | Add `2.50`, description `Metro ticket`, category **Transport**. | Total is `$15.00`, count is `2 expenses`; newest row appears first, and the **Spending breakdown** card shows proportional bars/shares for Food & Drink and Transport. | FR-04, FR-05 |
+| 6a | Tap the edit (pencil) icon on “Lunch with team”, verify prefill (`12.50`, `Lunch with team`, Food & Drink), change to `15.00` / `Team dinner` / **Entertainment**, tap **Save changes**. | Returns to home. Total updates to `$17.50`, count stays `2 expenses`, row updates in place without jumping sort order, and breakdown updates. | FR-01, FR-04, FR-05 |
+| 6b | Reopen edit on “Team dinner”, change text, then tap **Back**. | Returns to home; original `15.00` / `Team dinner` / Entertainment is untouched. | FR-01 |
 | 7 | Tap the **Food & Drink** filter chip. | Total changes to `$12.50`, scope label reads `Food & Drink only`, count is `1 expense`, and only “Lunch with team” is listed. | FR-05, FR-06 |
 | 8 | Tap **Transport**, then **Health**, then **All**. | Transport shows `$2.50` and one row. Health shows `$0.00`, `0 expenses`, and “No Health expenses yet”. All shows `$15.00` and both rows. | FR-05, FR-06 |
 | 9 | Tap the trash icon on “Metro ticket”, then tap **Cancel**. | Dialog closes; the expense and `$15.00` total remain. | FR-07 |
@@ -69,12 +71,12 @@ The instrumentation tests use a custom runner (`ExpenseTestRunner`) that swaps i
 .\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-Current suite (10 tests):
+Current suite (16 tests, compiled for v1.1.0):
 
-- `ExpenseTrackerUiTest` — 9 Compose end-to-end tests: fresh empty state, add, newest row visible at top in a long list, validation, category filter + subtotal, empty filter, delete cancel/confirm, currency picker, activity recreation.
-- `ExpenseDatabaseInstrumentedTest` — 1 real-device Room test: insert, close, reopen, verify rows/order/filter, delete, close, reopen, verify deletion.
+- `ExpenseTrackerUiTest` — 15 Compose end-to-end tests: fresh empty state, add, newest row visible at top in a long list, validation, category filter + subtotal, empty filter, delete cancel/confirm, currency picker, activity recreation, 5 edit-flow tests (prefill, update, category change under active filter, back leaves unchanged, edit validation), and spending breakdown share/tap-to-filter.
+- `ExpenseDatabaseInstrumentedTest` — 1 real-device Room test: insert, close, reopen, verify rows/order/filter, update preserving `id`/`createdAt`, close, reopen, delete, close, reopen, verify deletion.
 
-Last executed result: **10 tests, 0 failures, 0 errors, 0 skipped** on `25080RABDG - 17` (see `app/build/outputs/androidTest-results/connected/debug/TEST-25080RABDG - 17.xml`).
+Last executed on-device result (v1.0.0): **10 tests, 0 failures, 0 errors, 0 skipped** on `25080RABDG - 17` (see `app/build/outputs/androidTest-results/connected/debug/TEST-25080RABDG - 17.xml`). v1.1.0 tests were compiled via `:app:assembleDebugAndroidTest` but not executed on-device because the physical device was disconnected and the local emulator lacks AEHD/WHPX acceleration.
 
 If you want to run the instrumentation tests and then use the app manually, reinstall the normal debug APK afterward (the test runner is only used by the test APK). The connected-test task uninstalls the app and test packages when it finishes.
 
