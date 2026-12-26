@@ -16,6 +16,9 @@
     <string name="load_error_title">Couldn’t load expenses</string>
     <string name="load_error_body">Something went wrong while reading local data. Restart the app and try again.</string>
     <string name="delete_expense_cd">Delete %1$s</string>
+    <string name="edit_expense_cd">Edit %1$s</string>
+    <string name="spending_breakdown_title">Spending breakdown</string>
+    <string name="spending_breakdown_share">%1$s · %2$d%%</string>
 
     <!-- The UI is English-only, so singular/plural is chosen from the count directly instead of
          the device locale's plural rules (for example, Vietnamese maps 1 to "other"). -->
@@ -48,6 +51,17 @@
     <string name="save_expense">Save expense</string>
     <string name="saving_expense">Saving…</string>
     <string name="save_error">Couldn’t save the expense. Please try again.</string>
+
+    <!-- Edit expense -->
+    <string name="edit_expense_title">Edit expense</string>
+    <string name="save_changes">Save changes</string>
+    <string name="update_error">Couldn’t save changes. Please try again.</string>
+    <string name="expense_not_found_title">Expense not found</string>
+    <string name="expense_not_found_body">It may have been deleted. Go back to your expenses.</string>
+    <string name="expense_load_failed_title">Couldn’t load this expense</string>
+    <string name="expense_load_failed_body">Something went wrong while reading local data. Please try again.</string>
+    <string name="go_back">Go back</string>
+    <string name="retry">Retry</string>
 
     <string name="amount_error_blank">Enter an amount</string>
     <string name="amount_error_invalid">Enter a valid amount, like 12.50</string>

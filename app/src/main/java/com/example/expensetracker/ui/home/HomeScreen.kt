@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,11 +76,13 @@ import com.example.expensetracker.ui.components.accentColor
 import com.example.expensetracker.ui.components.iconRes
 import com.example.expensetracker.ui.components.labelRes
 import com.example.expensetracker.util.ExpenseDateFormatter
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeRoute(
     container: AppContainer,
     onAddExpense: () -> Unit,
+    onEditExpense: (Long) -> Unit,
 ) {
     val factory = remember(container) {
         HomeViewModel.factory(
@@ -108,6 +111,7 @@ fun HomeRoute(
         state = state,
         snackbarHostState = snackbarHostState,
         onAddExpense = onAddExpense,
+        onEditExpense = onEditExpense,
         onCategorySelected = viewModel::selectCategory,
         onCurrencySelected = viewModel::setCurrency,
         onDeleteRequested = viewModel::requestDelete,
@@ -122,6 +126,7 @@ fun HomeScreen(
     state: HomeUiState,
     snackbarHostState: SnackbarHostState,
     onAddExpense: () -> Unit,
+    onEditExpense: (Long) -> Unit,
     onCategorySelected: (Category?) -> Unit,
     onCurrencySelected: (DisplayCurrency) -> Unit,
     onDeleteRequested: (Expense) -> Unit,
@@ -192,7 +197,18 @@ fun HomeScreen(
                     .padding(top = 8.dp),
             )
 
-            Spacer(Modifier.height(16.dp))
+            if (state.selectedCategory == null && !state.isLoading && state.totalMinor > 0 && state.expenses.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                SpendingBreakdownCard(
+                    expenses = state.expenses,
+                    totalMinor = state.totalMinor,
+                    onCategoryClick = onCategorySelected,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+            } else {
+                Spacer(Modifier.height(16.dp))
+            }
 
             CategoryFilterRow(
                 selectedCategory = state.selectedCategory,
@@ -242,6 +258,7 @@ fun HomeScreen(
                         ExpenseList(
                             expenses = state.expenses,
                             currency = state.currency,
+                            onEditExpense = onEditExpense,
                             onDeleteRequested = onDeleteRequested,
                         )
                     }
@@ -368,6 +385,103 @@ private fun SummaryCard(
 }
 
 @Composable
+private fun SpendingBreakdownCard(
+    expenses: List<Expense>,
+    totalMinor: Long,
+    onCategoryClick: (Category) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val slices = remember(expenses, totalMinor) {
+        expenses
+            .groupBy { it.category }
+            .mapValues { (_, items) -> items.sumOf { it.amountMinor } }
+            .entries
+            .sortedByDescending { it.value }
+            .map { (category, amountMinor) ->
+                val sharePercent = ((amountMinor.toDouble() / totalMinor.toDouble()) * 100.0)
+                    .roundToInt()
+                    .coerceIn(1, 100)
+                Triple(category, amountMinor, sharePercent)
+            }
+    }
+    val colors = MaterialTheme.colorScheme
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("spending_breakdown_card"),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.45f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.spending_breakdown_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(CircleShape),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                slices.forEach { (category, amountMinor, _) ->
+                    Box(
+                        modifier = Modifier
+                            .weight(amountMinor.toFloat().coerceAtLeast(1f))
+                            .fillMaxHeight()
+                            .background(category.accentColor()),
+                    )
+                }
+            }
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(slices, key = { it.first.name }) { (category, _, sharePercent) ->
+                    Surface(
+                        onClick = { onCategoryClick(category) },
+                        shape = CircleShape,
+                        color = colors.surfaceContainer,
+                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.4f)),
+                        modifier = Modifier.testTag("breakdown_${category.name}"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(category.accentColor()),
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.spending_breakdown_share,
+                                    stringResource(category.labelRes()),
+                                    sharePercent,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CategoryFilterRow(
     selectedCategory: Category?,
     onCategorySelected: (Category?) -> Unit,
@@ -422,6 +536,7 @@ private fun filterChipColors() = FilterChipDefaults.filterChipColors(
 private fun ExpenseList(
     expenses: List<Expense>,
     currency: DisplayCurrency,
+    onEditExpense: (Long) -> Unit,
     onDeleteRequested: (Expense) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -444,6 +559,7 @@ private fun ExpenseList(
             ExpenseRow(
                 expense = expense,
                 currency = currency,
+                onEditRequested = { onEditExpense(expense.id) },
                 onDeleteRequested = { onDeleteRequested(expense) },
             )
         }
@@ -454,6 +570,7 @@ private fun ExpenseList(
 private fun ExpenseRow(
     expense: Expense,
     currency: DisplayCurrency,
+    onEditRequested: () -> Unit,
     onDeleteRequested: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -512,21 +629,39 @@ private fun ExpenseRow(
                     color = colors.onSurface,
                     maxLines = 1,
                 )
-                IconButton(
-                    onClick = onDeleteRequested,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("delete_expense_${expense.id}"),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_delete),
-                        contentDescription = stringResource(
-                            R.string.delete_expense_cd,
-                            expense.description,
-                        ),
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onEditRequested,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("edit_expense_${expense.id}"),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_edit),
+                            contentDescription = stringResource(
+                                R.string.edit_expense_cd,
+                                expense.description,
+                            ),
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onDeleteRequested,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("delete_expense_${expense.id}"),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_delete),
+                            contentDescription = stringResource(
+                                R.string.delete_expense_cd,
+                                expense.description,
+                            ),
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }

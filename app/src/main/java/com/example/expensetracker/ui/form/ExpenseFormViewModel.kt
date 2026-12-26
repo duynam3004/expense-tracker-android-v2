@@ -1,4 +1,4 @@
-package com.example.expensetracker.ui.add
+package com.example.expensetracker.ui.form
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -28,7 +28,14 @@ enum class DescriptionError {
     BLANK,
 }
 
-data class AddExpenseUiState(
+data class ExpenseFormUiState(
+    val isEditing: Boolean = false,
+    /** True only while an existing expense is being loaded for editing. */
+    val isLoading: Boolean = false,
+    /** The expense could not be read because of a storage error; [retryLoad] can try again. */
+    val loadFailed: Boolean = false,
+    /** The expense no longer exists, either at load time or when the update was applied. */
+    val notFound: Boolean = false,
     val amountInput: String = "",
     val descriptionInput: String = "",
     val selectedCategory: Category? = null,
@@ -40,11 +47,14 @@ data class AddExpenseUiState(
     val currency: DisplayCurrency = DisplayCurrency.default,
 )
 
-sealed interface AddExpenseEvent {
-    data object Saved : AddExpenseEvent
+sealed interface ExpenseFormEvent {
+    data object Saved : ExpenseFormEvent
 }
 
 private data class FormState(
+    val isLoading: Boolean = false,
+    val loadFailed: Boolean = false,
+    val notFound: Boolean = false,
     val amountInput: String = "",
     val descriptionInput: String = "",
     val selectedCategory: Category? = null,
@@ -55,18 +65,39 @@ private data class FormState(
     val saveFailed: Boolean = false,
 )
 
-class AddExpenseViewModel(
+/**
+ * Drives the expense form in both modes:
+ * - [expenseId] `null`: add a new expense.
+ * - [expenseId] non-null: load that expense, prefill the form and update the same row on save.
+ *
+ * The existing expense is read once when the form is created rather than observed, so a
+ * database emission can never overwrite edits the user is typing. The id is kept by the
+ * ViewModel and reused on save; the user-editable fields are the only values passed to the
+ * repository, which leaves the row's identity and original creation timestamp untouched.
+ */
+class ExpenseFormViewModel(
     private val repository: ExpenseRepository,
     preferences: UserPreferencesRepository,
+    private val expenseId: Long? = null,
 ) : ViewModel() {
 
-    private val form = MutableStateFlow(FormState())
-    private val eventChannel = Channel<AddExpenseEvent>(Channel.BUFFERED)
+    private val form = MutableStateFlow(FormState(isLoading = expenseId != null))
+    private val eventChannel = Channel<ExpenseFormEvent>(Channel.BUFFERED)
 
-    val events: Flow<AddExpenseEvent> = eventChannel.receiveAsFlow()
+    val events: Flow<ExpenseFormEvent> = eventChannel.receiveAsFlow()
 
-    val uiState: StateFlow<AddExpenseUiState> = combine(form, preferences.currency) { formState, currency ->
-        AddExpenseUiState(
+    init {
+        if (expenseId != null) {
+            loadExpense()
+        }
+    }
+
+    val uiState: StateFlow<ExpenseFormUiState> = combine(form, preferences.currency) { formState, currency ->
+        ExpenseFormUiState(
+            isEditing = expenseId != null,
+            isLoading = formState.isLoading,
+            loadFailed = formState.loadFailed,
+            notFound = formState.notFound,
             amountInput = formState.amountInput,
             descriptionInput = formState.descriptionInput,
             selectedCategory = formState.selectedCategory,
@@ -80,8 +111,49 @@ class AddExpenseViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = AddExpenseUiState(),
+        initialValue = ExpenseFormUiState(
+            isEditing = expenseId != null,
+            isLoading = expenseId != null,
+        ),
     )
+
+    /** Retries loading the expense after a storage failure. Ignored when not editing or loading. */
+    fun retryLoad() {
+        if (expenseId == null || form.value.isLoading) return
+        loadExpense()
+    }
+
+    private fun loadExpense() {
+        val id = expenseId ?: return
+        form.update { it.copy(isLoading = true, loadFailed = false) }
+        viewModelScope.launch {
+            try {
+                val expense = repository.getExpense(id)
+                if (expense == null) {
+                    form.update { it.copy(isLoading = false, notFound = true) }
+                } else {
+                    form.update {
+                        it.copy(
+                            isLoading = false,
+                            loadFailed = false,
+                            notFound = false,
+                            amountInput = MoneyParser.formatInput(expense.amountMinor),
+                            descriptionInput = expense.description,
+                            selectedCategory = expense.category,
+                            amountError = null,
+                            descriptionError = null,
+                            categoryError = false,
+                            saveFailed = false,
+                        )
+                    }
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                form.update { it.copy(isLoading = false, loadFailed = true) }
+            }
+        }
+    }
 
     fun onAmountChange(value: String) {
         form.update {
@@ -114,12 +186,13 @@ class AddExpenseViewModel(
     }
 
     /**
-     * Validates and saves the form. The saving flag is set synchronously before the coroutine
-     * starts, so repeated taps cannot insert the same expense twice.
+     * Validates and saves the form. In edit mode the update targets [expenseId] and only the
+     * user-editable fields. The saving flag is set synchronously before the coroutine starts,
+     * so repeated taps cannot insert or update the same expense twice.
      */
     fun save() {
         val current = form.value
-        if (current.isSaving) return
+        if (current.isSaving || current.isLoading || current.loadFailed || current.notFound) return
 
         val amountResult = MoneyParser.parse(current.amountInput)
         val amountError = (amountResult as? AmountParseResult.Failure)?.error
@@ -154,12 +227,27 @@ class AddExpenseViewModel(
 
         viewModelScope.launch {
             try {
-                repository.addExpense(
-                    amountMinor = amountMinor,
-                    description = description,
-                    category = category,
-                )
-                eventChannel.send(AddExpenseEvent.Saved)
+                if (expenseId == null) {
+                    repository.addExpense(
+                        amountMinor = amountMinor,
+                        description = description,
+                        category = category,
+                    )
+                } else {
+                    val updated = repository.updateExpense(
+                        id = expenseId,
+                        amountMinor = amountMinor,
+                        description = description,
+                        category = category,
+                    )
+                    if (!updated) {
+                        // The row was deleted after the form loaded it. Saving again cannot
+                        // succeed, so surface the missing-record state instead of an error.
+                        form.update { it.copy(isSaving = false, notFound = true) }
+                        return@launch
+                    }
+                }
+                eventChannel.send(ExpenseFormEvent.Saved)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
@@ -175,8 +263,9 @@ class AddExpenseViewModel(
         fun factory(
             repository: ExpenseRepository,
             preferences: UserPreferencesRepository,
+            expenseId: Long? = null,
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { AddExpenseViewModel(repository, preferences) }
+            initializer { ExpenseFormViewModel(repository, preferences, expenseId) }
         }
     }
 }
