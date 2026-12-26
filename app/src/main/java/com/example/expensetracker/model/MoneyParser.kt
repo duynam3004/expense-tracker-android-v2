@@ -61,4 +61,16 @@ object MoneyParser {
         }
         return AmountParseResult.Success(minor.longValueExact())
     }
+
+    /**
+     * Formats stored minor units as the plain dot-decimal text used to prefill the amount
+     * field when editing: `1250` becomes `"12.50"`, never `"$12.50"` or a locale-formatted
+     * value with grouping separators. The result is always accepted by [parse].
+     */
+    fun formatInput(amountMinor: Long): String {
+        require(amountMinor >= 0L) { "amountMinor must not be negative: $amountMinor" }
+        val major = amountMinor / 100L
+        val minor = amountMinor % 100L
+        return "$major.${minor.toString().padStart(2, '0')}"
+    }
 }
