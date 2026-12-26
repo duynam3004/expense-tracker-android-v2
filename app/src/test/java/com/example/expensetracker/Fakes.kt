@@ -18,12 +18,21 @@ class FakeExpenseRepository : ExpenseRepository {
 
     var observeFailure: Exception? = null
     var addFailure: Exception? = null
+    var updateFailure: Exception? = null
     var deleteFailure: Exception? = null
+    var getFailure: Exception? = null
     var addGate: CompletableDeferred<Unit>? = null
+    var updateGate: CompletableDeferred<Unit>? = null
 
     var addCalls: Int = 0
         private set
     var lastAdded: Expense? = null
+        private set
+    var getCalls: Int = 0
+        private set
+    var updateCalls: Int = 0
+        private set
+    var lastUpdated: Expense? = null
         private set
 
     fun setExpenses(vararg expenses: Expense) {
@@ -41,6 +50,12 @@ class FakeExpenseRepository : ExpenseRepository {
                     .sortedWith(compareByDescending<Expense> { it.createdAt }.thenByDescending { it.id })
             },
         )
+    }
+
+    override suspend fun getExpense(id: Long): Expense? {
+        getCalls++
+        getFailure?.let { throw it }
+        return stored.value.firstOrNull { it.id == id }
     }
 
     override suspend fun addExpense(
@@ -62,6 +77,27 @@ class FakeExpenseRepository : ExpenseRepository {
         lastAdded = expense
         stored.value = stored.value + expense
         return expense.id
+    }
+
+    override suspend fun updateExpense(
+        id: Long,
+        amountMinor: Long,
+        description: String,
+        category: Category,
+    ): Boolean {
+        updateCalls++
+        updateFailure?.let { throw it }
+        updateGate?.await()
+        val existing = stored.value.firstOrNull { it.id == id } ?: return false
+        // Deliberately mirrors the production DAO: only user-editable fields change.
+        val updated = existing.copy(
+            amountMinor = amountMinor,
+            description = description,
+            category = category,
+        )
+        lastUpdated = updated
+        stored.value = stored.value.map { if (it.id == id) updated else it }
+        return true
     }
 
     override suspend fun deleteExpense(id: Long) {

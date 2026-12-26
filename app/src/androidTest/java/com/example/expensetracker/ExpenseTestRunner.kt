@@ -62,6 +62,8 @@ class InMemoryExpenseRepository : ExpenseRepository {
                 .sortedWith(compareByDescending<Expense> { it.createdAt }.thenByDescending { it.id })
         }
 
+    override suspend fun getExpense(id: Long): Expense? = stored.value.firstOrNull { it.id == id }
+
     override suspend fun addExpense(
         amountMinor: Long,
         description: String,
@@ -78,6 +80,22 @@ class InMemoryExpenseRepository : ExpenseRepository {
         )
         stored.value = stored.value + expense
         return id
+    }
+
+    override suspend fun updateExpense(
+        id: Long,
+        amountMinor: Long,
+        description: String,
+        category: Category,
+    ): Boolean {
+        val existing = stored.value.firstOrNull { it.id == id } ?: return false
+        val updated = existing.copy(
+            amountMinor = amountMinor,
+            description = description,
+            category = category,
+        )
+        stored.value = stored.value.map { if (it.id == id) updated else it }
+        return true
     }
 
     override suspend fun deleteExpense(id: Long) {

@@ -5,10 +5,13 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.expensetracker.model.Category
+import com.example.expensetracker.model.Expense
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,6 +79,39 @@ class ExpenseDatabaseInstrumentedTest {
         assertEquals(
             listOf(groceriesId, lunchId),
             repository.observeExpenses(null).first().map { it.id },
+        )
+    }
+
+    @Test
+    fun editsPersistAcrossDatabaseReopenAndPreserveIdentityOnDevice() = runBlocking {
+        val lunchId = repository.addExpense(1250L, "Lunch", Category.FOOD, createdAt = 1_000L)
+        val busId = repository.addExpense(250L, "Bus", Category.TRANSPORT, createdAt = 2_000L)
+        val groceriesId = repository.addExpense(4599L, "Groceries", Category.FOOD, createdAt = 3_000L)
+
+        assertTrue(repository.updateExpense(lunchId, 1899L, "Team dinner", Category.ENTERTAINMENT))
+        assertFalse(repository.updateExpense(9_999L, 500L, "Ghost", Category.OTHER))
+
+        database.close()
+        openDatabase()
+
+        val all = repository.observeExpenses(null).first()
+        assertEquals(listOf(groceriesId, busId, lunchId), all.map { it.id })
+        assertEquals(
+            Expense(lunchId, 1899L, "Team dinner", Category.ENTERTAINMENT, 1_000L),
+            all.single { it.id == lunchId },
+        )
+        assertEquals(
+            Expense(busId, 250L, "Bus", Category.TRANSPORT, 2_000L),
+            repository.getExpense(busId),
+        )
+        assertEquals(null, repository.getExpense(9_999L))
+        assertEquals(
+            listOf(groceriesId),
+            repository.observeExpenses(Category.FOOD).first().map { it.id },
+        )
+        assertEquals(
+            listOf(lunchId),
+            repository.observeExpenses(Category.ENTERTAINMENT).first().map { it.id },
         )
     }
 }

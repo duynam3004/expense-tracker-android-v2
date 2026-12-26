@@ -87,4 +87,25 @@ class MoneyParserTest {
             MoneyParser.parse("999999999999999999999999999"),
         )
     }
+
+    @Test
+    fun `formats minor units as plain dot decimals for the edit form`() {
+        assertEquals("12.50", MoneyParser.formatInput(1250L))
+        assertEquals("12.05", MoneyParser.formatInput(1205L))
+        assertEquals("0.05", MoneyParser.formatInput(5L))
+        assertEquals("1.00", MoneyParser.formatInput(100L))
+        assertEquals("999999999.99", MoneyParser.formatInput(MoneyParser.MAX_AMOUNT_MINOR))
+    }
+
+    @Test
+    fun `formatted input parses back to the same minor units`() {
+        val values = listOf(1L, 5L, 99L, 100L, 101L, 1250L, 1205L, 99_999_999_999L)
+        values.forEach { minor ->
+            assertEquals(
+                "Minor units $minor",
+                AmountParseResult.Success(minor),
+                MoneyParser.parse(MoneyParser.formatInput(minor)),
+            )
+        }
+    }
 }

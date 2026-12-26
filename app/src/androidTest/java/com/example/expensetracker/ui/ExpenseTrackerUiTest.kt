@@ -3,6 +3,7 @@ package com.example.expensetracker.ui
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
@@ -59,7 +60,7 @@ class ExpenseTrackerUiTest {
     fun waitForHome() {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodes(hasTestTag("total_amount")).fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodes(hasTestTag("add_expense_screen")).fetchSemanticsNodes().isEmpty()
+                composeRule.onAllNodes(hasTestTag("expense_form_screen")).fetchSemanticsNodes().isEmpty()
         }
         composeRule.waitForIdle()
     }
@@ -67,16 +68,28 @@ class ExpenseTrackerUiTest {
     private fun awaitHomeAfterNavigation() {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodes(hasTestTag("total_amount")).fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodes(hasTestTag("add_expense_screen")).fetchSemanticsNodes().isEmpty()
+                composeRule.onAllNodes(hasTestTag("expense_form_screen")).fetchSemanticsNodes().isEmpty()
         }
         composeRule.waitForIdle()
     }
 
+    private fun awaitFormReady() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasTestTag("expense_form_screen")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun openEditForm(expenseId: Long) {
+        composeRule.onNodeWithTag("expense_list")
+            .performScrollToNode(hasTestTag("edit_expense_$expenseId"))
+        composeRule.onNodeWithTag("edit_expense_$expenseId").performClick()
+        awaitFormReady()
+    }
+
     private fun addExpense(amount: String, description: String, category: Category) {
         composeRule.onNodeWithTag("add_expense_fab").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasTestTag("amount_field")).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitFormReady()
         composeRule.onNodeWithTag("amount_field").performTextInput(amount)
         composeRule.onNodeWithTag("description_field").performTextInput(description)
         composeRule.onNodeWithTag("category_${category.name}").performScrollTo().performClick()
@@ -177,9 +190,7 @@ class ExpenseTrackerUiTest {
     @Test
     fun addExpenseForm_validatesEmptyAndMalformedInputBeforeSaving() {
         composeRule.onNodeWithTag("add_expense_fab").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasTestTag("amount_field")).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitFormReady()
 
         composeRule.onNodeWithTag("save_expense_button").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -197,7 +208,7 @@ class ExpenseTrackerUiTest {
 
         composeRule.onNodeWithTag("amount_error", useUnmergedTree = true)
             .assertTextEquals("Use no more than 2 decimal places")
-        composeRule.onNodeWithTag("add_expense_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("expense_form_screen").assertIsDisplayed()
         assertEquals(0, container.fakeExpenses.snapshot().size)
 
         composeRule.onNodeWithTag("amount_field").performScrollTo().performTextClearance()
@@ -267,5 +278,161 @@ class ExpenseTrackerUiTest {
         composeRule.onNodeWithTag("total_amount").assertTextEquals("\$9.99")
         composeRule.onNodeWithText("Streaming plan").assertIsDisplayed()
         composeRule.onNodeWithText("1 expense").assertIsDisplayed()
+    }
+
+    @Test
+    fun editExpense_prefillsFormAndSavesChangesToSameRecord() {
+        addExpense("12.50", "Lunch with team", Category.FOOD)
+        val original = container.fakeExpenses.snapshot().single()
+        openEditForm(original.id)
+
+        composeRule.onNodeWithText("Edit expense").assertIsDisplayed()
+        composeRule.onNodeWithTag("save_expense_button").performScrollTo()
+        composeRule.onNodeWithText("Save changes").assertIsDisplayed()
+        composeRule.onNodeWithTag("amount_field").assertTextContains("12.50", substring = true)
+        composeRule.onNodeWithTag("description_field")
+            .assertTextContains("Lunch with team", substring = true)
+        composeRule.onNodeWithTag("category_FOOD").performScrollTo().assertIsSelected()
+
+        composeRule.onNodeWithTag("amount_field").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("amount_field").performTextInput("18.75")
+        composeRule.onNodeWithTag("description_field").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("description_field").performTextInput("Team dinner")
+        composeRule.onNodeWithTag("category_ENTERTAINMENT").performScrollTo().performClick()
+        composeRule.onNodeWithTag("save_expense_button").performScrollTo().performClick()
+        awaitHomeAfterNavigation()
+
+        composeRule.onNodeWithTag("total_amount").assertTextEquals("\$18.75")
+        composeRule.onNodeWithText("1 expense").assertIsDisplayed()
+        composeRule.onNodeWithText("Team dinner").assertIsDisplayed()
+        composeRule.onNodeWithText("Lunch with team").assertDoesNotExist()
+        composeRule.onNodeWithText("-\$18.75").assertIsDisplayed()
+        composeRule.onNodeWithTag("expense_item_${original.id}").assertIsDisplayed()
+
+        val saved = container.fakeExpenses.snapshot().single()
+        assertEquals(1, container.fakeExpenses.snapshot().size)
+        assertEquals(original.id, saved.id)
+        assertEquals(original.createdAt, saved.createdAt)
+        assertEquals(1875L, saved.amountMinor)
+        assertEquals("Team dinner", saved.description)
+        assertEquals(Category.ENTERTAINMENT, saved.category)
+    }
+
+    @Test
+    fun editExpense_categoryChangeUnderFilterUpdatesFilteredListAndSubtotal() {
+        addExpense("12.50", "Lunch with team", Category.FOOD)
+        addExpense("2.50", "Metro ticket", Category.TRANSPORT)
+        val original = container.fakeExpenses.snapshot().single { it.description == "Lunch with team" }
+        composeRule.onNodeWithTag("edit_expense_${original.id}").assertExists()
+        composeRule.onNodeWithTag("edit_expense_2").assertExists()
+
+        clickFilter("filter_FOOD")
+        composeRule.onNodeWithTag("total_amount").assertTextEquals("\$12.50")
+
+        openEditForm(original.id)
+        composeRule.onNodeWithTag("amount_field").performTextClearance()
+        composeRule.onNodeWithTag("amount_field").performTextInput("13.00")
+        composeRule.onNodeWithTag("description_field").performTextClearance()
+        composeRule.onNodeWithTag("description_field").performTextInput("Cinema")
+        composeRule.onNodeWithTag("category_ENTERTAINMENT").performScrollTo().performClick()
+        composeRule.onNodeWithTag("save_expense_button").performScrollTo().performClick()
+        awaitHomeAfterNavigation()
+
+        composeRule.onNodeWithTag("total_amount").assertTextEquals("\$0.00")
+        composeRule.onNodeWithTag("scope_label").assertTextEquals("Food & Drink only")
+        composeRule.onNodeWithText("No Food & Drink expenses yet").assertIsDisplayed()
+        composeRule.onNodeWithText("0 expenses").assertIsDisplayed()
+        composeRule.onNodeWithText("Cinema").assertDoesNotExist()
+
+        val saved = container.fakeExpenses.snapshot().single { it.id == original.id }
+        assertEquals(original.createdAt, saved.createdAt)
+        assertEquals(1300L, saved.amountMinor)
+
+        clickFilter("filter_ENTERTAINMENT")
+        composeRule.onNodeWithTag("total_amount").assertTextEquals("\$13.00")
+        composeRule.onNodeWithTag("scope_label").assertTextEquals("Entertainment only")
+        composeRule.onNodeWithText("1 expense").assertIsDisplayed()
+        composeRule.onNodeWithText("Cinema").assertIsDisplayed()
+
+        clickFilter("filter_ALL")
+        composeRule.onNodeWithTag("total_amount").assertTextEquals("\$15.50")
+        composeRule.onNodeWithText("2 expenses").assertIsDisplayed()
+        composeRule.onNodeWithText("Cinema").assertIsDisplayed()
+        composeRule.onNodeWithText("Metro ticket").assertIsDisplayed()
+        assertEquals(2, container.fakeExpenses.snapshot().size)
+    }
+
+    @Test
+    fun editExpense_backWithoutSavingLeavesRecordUnchanged() {
+        addExpense("12.50", "Lunch with team", Category.FOOD)
+        val original = container.fakeExpenses.snapshot().single()
+        openEditForm(original.id)
+
+        composeRule.onNodeWithTag("amount_field").performTextClearance()
+        composeRule.onNodeWithTag("amount_field").performTextInput("99.99")
+        composeRule.onNodeWithTag("description_field").performTextClearance()
+        composeRule.onNodeWithTag("description_field").performTextInput("Changed")
+        composeRule.onNodeWithTag("category_ENTERTAINMENT").performScrollTo().performClick()
+        composeRule.onNodeWithTag("back_button").performClick()
+        awaitHomeAfterNavigation()
+
+        composeRule.onNodeWithTag("total_amount").assertTextEquals("\$12.50")
+        composeRule.onNodeWithText("Lunch with team").assertIsDisplayed()
+        composeRule.onNodeWithText("Changed").assertDoesNotExist()
+        assertEquals(listOf(original), container.fakeExpenses.snapshot())
+    }
+
+    @Test
+    fun editExpenseForm_validatesBeforeUpdating() {
+        addExpense("12.50", "Lunch with team", Category.FOOD)
+        val original = container.fakeExpenses.snapshot().single()
+        openEditForm(original.id)
+
+        composeRule.onNodeWithTag("amount_field").performTextClearance()
+        composeRule.onNodeWithTag("amount_field").performTextInput("12.345")
+        composeRule.onNodeWithTag("description_field").performTextClearance()
+        composeRule.onNodeWithTag("save_expense_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("amount_error", useUnmergedTree = true)
+            .assertTextEquals("Use no more than 2 decimal places")
+        composeRule.onNodeWithTag("description_error", useUnmergedTree = true)
+            .assertTextEquals("Enter a description")
+        composeRule.onNodeWithTag("expense_form_screen").assertIsDisplayed()
+        assertEquals(listOf(original), container.fakeExpenses.snapshot())
+
+        composeRule.onNodeWithTag("amount_field").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("amount_field").performTextInput("0")
+        composeRule.onNodeWithTag("description_field").performScrollTo().performTextInput("Valid description")
+        composeRule.onNodeWithTag("save_expense_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("amount_error", useUnmergedTree = true)
+            .assertTextEquals("Amount must be greater than zero")
+        composeRule.onNodeWithTag("expense_form_screen").assertIsDisplayed()
+        assertEquals(listOf(original), container.fakeExpenses.snapshot())
+    }
+
+    @Test
+    fun spendingBreakdown_showsSharesAndFiltersOnTap() {
+        composeRule.onNodeWithTag("spending_breakdown_card").assertDoesNotExist()
+
+        addExpense("30.00", "Groceries", Category.FOOD)
+        addExpense("10.00", "Bus pass", Category.TRANSPORT)
+
+        composeRule.onNodeWithTag("spending_breakdown_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Food & Drink · 75%").assertIsDisplayed()
+        composeRule.onNodeWithText("Transport · 25%").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("breakdown_FOOD").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("spending_breakdown_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("total_amount").assertTextEquals("\$30.00")
+        composeRule.onNodeWithText("Groceries").assertIsDisplayed()
+        composeRule.onNodeWithText("Bus pass").assertDoesNotExist()
+
+        clickFilter("filter_ALL")
+        composeRule.onNodeWithTag("spending_breakdown_card").assertIsDisplayed()
     }
 }

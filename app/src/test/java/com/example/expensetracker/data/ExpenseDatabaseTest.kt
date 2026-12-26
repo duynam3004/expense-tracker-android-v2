@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -20,8 +22,9 @@ import org.robolectric.annotation.Config
 /**
  * Runs the real Room database against Robolectric's Android runtime as local JVM tests.
  *
- * Covers the DAO queries, repository mapping, ordering, category filtering, deletion and
- * on-disk persistence across closing and reopening the database file.
+ * Covers the DAO queries, repository mapping, ordering, category filtering, in-place updates
+ * (including identity/timestamp preservation), deletion and on-disk persistence across closing
+ * and reopening the database file.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -221,5 +224,130 @@ class ExpenseDatabaseTest {
         database.close()
         openDatabase()
         assertEquals(listOf(groceries, lunch), allExpenses().map { it.id })
+    }
+
+    @Test
+    fun `updating an expense changes only its editable fields and preserves id and creation time`() = runBlocking {
+        val lunch = repository.addExpense(1250L, "Lunch", Category.FOOD, createdAt = 1_000L)
+        val bus = repository.addExpense(250L, "Bus", Category.TRANSPORT, createdAt = 2_000L)
+        val groceries = repository.addExpense(4599L, "Groceries", Category.FOOD, createdAt = 3_000L)
+
+        val updated = repository.updateExpense(
+            id = lunch,
+            amountMinor = 1899L,
+            description = "Team dinner",
+            category = Category.ENTERTAINMENT,
+        )
+
+        assertTrue(updated)
+        assertEquals(
+            listOf(groceries, bus, lunch),
+            allExpenses().map { it.id },
+        )
+        val editedLunch = repository.getExpense(lunch)
+        assertEquals(
+            Expense(
+                id = lunch,
+                amountMinor = 1899L,
+                description = "Team dinner",
+                category = Category.ENTERTAINMENT,
+                createdAt = 1_000L,
+            ),
+            editedLunch,
+        )
+        assertEquals(4599L, repository.getExpense(groceries)?.amountMinor)
+        assertEquals(250L, repository.getExpense(bus)?.amountMinor)
+        assertEquals(3, allExpenses().size)
+    }
+
+    @Test
+    fun `an edited category moves the row between filtered lists with its new values`() = runBlocking {
+        val lunch = repository.addExpense(1250L, "Lunch", Category.FOOD, createdAt = 1_000L)
+        val groceries = repository.addExpense(4599L, "Groceries", Category.FOOD, createdAt = 2_000L)
+
+        assertTrue(repository.updateExpense(lunch, 1500L, "Cinema", Category.ENTERTAINMENT))
+
+        assertEquals(
+            listOf(groceries),
+            repository.observeExpenses(Category.FOOD).first().map { it.id },
+        )
+        val entertainment = repository.observeExpenses(Category.ENTERTAINMENT).first()
+        assertEquals(listOf(lunch), entertainment.map { it.id })
+        assertEquals(1500L, entertainment.single().amountMinor)
+        assertEquals("Cinema", entertainment.single().description)
+        assertEquals(1_000L, entertainment.single().createdAt)
+        assertEquals(2, allExpenses().size)
+    }
+
+    @Test
+    fun `updating an unknown expense reports false and changes nothing`() = runBlocking {
+        val lunch = repository.addExpense(1250L, "Lunch", Category.FOOD, createdAt = 1_000L)
+
+        assertFalse(repository.updateExpense(9_999L, 500L, "Ghost", Category.OTHER))
+        assertEquals(0, dao.updateFields(9_999L, 500L, "Ghost", Category.OTHER))
+        assertNull(repository.getExpense(9_999L))
+        assertEquals(
+            listOf(Expense(lunch, 1250L, "Lunch", Category.FOOD, 1_000L)),
+            allExpenses(),
+        )
+    }
+
+    @Test
+    fun `observed expenses reflect updated values`() = runBlocking {
+        val id = repository.addExpense(1250L, "Lunch", Category.FOOD, createdAt = 1_000L)
+        assertEquals(1250L, repository.observeExpenses(null).first().single().amountMinor)
+
+        assertTrue(repository.updateExpense(id, 1450L, "Lunch for two", Category.FOOD))
+
+        val updated = repository.observeExpenses(null).first().single()
+        assertEquals(
+            Expense(id, 1450L, "Lunch for two", Category.FOOD, 1_000L),
+            updated,
+        )
+        assertEquals(listOf(updated), repository.observeExpenses(Category.FOOD).first())
+    }
+
+    @Test
+    fun `updates accept the maximum amount and description length without loss`() = runBlocking {
+        val id = repository.addExpense(1L, "Tiny", Category.OTHER, createdAt = 1_000L)
+        val maxDescription = "e".repeat(100)
+
+        assertTrue(
+            repository.updateExpense(
+                id,
+                amountMinor = 99_999_999_999L,
+                description = maxDescription,
+                category = Category.SHOPPING,
+            ),
+        )
+
+        val stored = allExpenses().single()
+        assertEquals(id, stored.id)
+        assertEquals(99_999_999_999L, stored.amountMinor)
+        assertEquals(maxDescription, stored.description)
+        assertEquals(Category.SHOPPING, stored.category)
+        assertEquals(1_000L, stored.createdAt)
+    }
+
+    @Test
+    fun `updates survive closing and reopening the database`() = runBlocking {
+        val lunch = repository.addExpense(1250L, "Lunch", Category.FOOD, createdAt = 1_000L)
+        val bus = repository.addExpense(250L, "Bus", Category.TRANSPORT, createdAt = 2_000L)
+        assertTrue(repository.updateExpense(lunch, 1800L, "Dinner", Category.ENTERTAINMENT))
+
+        database.close()
+        openDatabase()
+
+        assertEquals(listOf(bus, lunch), allExpenses().map { it.id })
+        assertEquals(
+            Expense(lunch, 1800L, "Dinner", Category.ENTERTAINMENT, 1_000L),
+            repository.getExpense(lunch),
+        )
+        assertTrue(repository.observeExpenses(Category.FOOD).first().isEmpty())
+        assertEquals(
+            listOf(lunch),
+            repository.observeExpenses(Category.ENTERTAINMENT).first().map { it.id },
+        )
+        assertEquals(250L, repository.getExpense(bus)?.amountMinor)
     }
 }
