@@ -1,0 +1,24 @@
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+/app/build/
+*.jks
+*.keystore
+# Build outputs
+**/build/
+dist/
+
+# Local tooling
+*.dll
+adb.exe
+
+# IDE and OS
+.vscode/
+Thumbs.db
