@@ -43,6 +43,19 @@ enum class DisplayCurrency(
     /** Formats a spending entry, for example `-$12.50` or `-12,50 €`. */
     fun formatExpense(amountMinor: Long): String = "-${format(amountMinor)}"
 
+    /** Formats an income entry, for example `+$12.50` or `+12,50 €`. */
+    fun formatIncome(amountMinor: Long): String = "+${format(amountMinor)}"
+
+    /**
+     * Formats a signed net balance without losing precision on negative values.
+     * Zero formats as `$0.00`; positive as `+$12.50` (when [showPlus] is true); negative as `-$12.50`.
+     */
+    fun formatSigned(amountMinor: Long, showPlus: Boolean = true): String = when {
+        amountMinor < 0L -> "-${format(kotlin.math.abs(amountMinor))}"
+        amountMinor > 0L && showPlus -> "+${format(amountMinor)}"
+        else -> format(amountMinor)
+    }
+
     companion object {
         val default: DisplayCurrency = USD
 

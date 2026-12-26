@@ -435,4 +435,29 @@ class ExpenseTrackerUiTest {
         clickFilter("filter_ALL")
         composeRule.onNodeWithTag("spending_breakdown_card").assertIsDisplayed()
     }
+
+    @Test
+    fun earningsAndOverview_addIncomeAndComputeNetBalance() {
+        addExpense("40.00", "Groceries", Category.FOOD)
+
+        composeRule.onNodeWithTag("nav_earnings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("earnings_screen").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("add_income_fab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("income_amount_field").performTextInput("100.00")
+        composeRule.onNodeWithTag("income_description_field").performTextInput("Web project")
+        composeRule.onNodeWithTag("income_source_Freelance").performScrollTo().performClick()
+        composeRule.onNodeWithTag("save_income_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("earnings_month_total").assertTextEquals("\$100.00")
+        composeRule.onNodeWithText("Web project").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_overview").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("overview_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("net_balance_amount").assertTextEquals("+\$60.00")
+    }
 }

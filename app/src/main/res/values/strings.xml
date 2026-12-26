@@ -79,4 +79,90 @@
     <string name="category_health">Health</string>
     <string name="category_entertainment">Entertainment</string>
     <string name="category_other">Other</string>
+
+    <!-- Navigation -->
+    <string name="nav_expenses">Expenses</string>
+    <string name="nav_earnings">Earnings</string>
+    <string name="nav_overview">Overview</string>
+
+    <!-- Earnings -->
+    <string name="earnings_title">Earnings</string>
+    <string name="total_earned_month_label">EARNED THIS MONTH</string>
+    <string name="earnings_today_pill">Today: %1$s</string>
+    <string name="earnings_all_time_pill">All time: %1$s</string>
+    <string name="add_income">Add income</string>
+    <string name="edit_income_title">Edit income</string>
+    <string name="add_income_title">Add income</string>
+    <string name="income_source_label">Source</string>
+    <string name="income_source_error">Choose an income source</string>
+    <string name="income_description_optional_label">Description (optional)</string>
+    <string name="income_date_label">Date</string>
+    <string name="date_today">Today</string>
+    <string name="date_yesterday">Yesterday</string>
+    <string name="date_pick">Pick date</string>
+    <string name="save_income">Save income</string>
+    <string name="income_empty_title">No income yet</string>
+    <string name="income_empty_body">Tap “Add income” to record your earnings.</string>
+    <string name="income_empty_filtered_title">No matching income</string>
+    <string name="income_empty_filtered_body">Try another source or date range.</string>
+    <string name="income_not_found_title">Income not found</string>
+    <string name="income_not_found_body">It may have been deleted. Go back to your earnings.</string>
+    <string name="income_load_failed_title">Couldn’t load this income</string>
+    <string name="delete_income_dialog_title">Delete income?</string>
+    <string name="delete_income_cd">Delete %1$s</string>
+    <string name="edit_income_cd">Edit %1$s</string>
+    <string name="income_count_one" tools:ignore="PluralsCandidate">%1$d entry</string>
+    <string name="income_count_other" tools:ignore="PluralsCandidate">%1$d entries</string>
+    <string name="source_breakdown_title">Income by source</string>
+    <string name="filter_date_all">All time</string>
+    <string name="filter_date_month">This month</string>
+    <string name="filter_date_today">Today</string>
+    <string name="manage_sources">Sources</string>
+    <string name="manage_sources_title">Income sources</string>
+    <string name="manage_sources_note">Deleting a custom source keeps all historical income records intact.</string>
+    <string name="new_source_hint">New source name</string>
+    <string name="add_source_button">Add</string>
+    <string name="rename">Rename</string>
+    <string name="default_source_badge">Default</string>
+    <string name="source_error_blank">Enter a source name</string>
+    <string name="source_error_duplicate">That source already exists</string>
+    <string name="source_error_protected">Default sources cannot be deleted</string>
+    <string name="source_error_generic">Couldn’t update income sources</string>
+    <string name="income_detail_title">Income details</string>
+    <string name="detail_amount">Amount</string>
+    <string name="detail_source">Source</string>
+    <string name="detail_description">Description</string>
+    <string name="detail_no_description">No description</string>
+    <string name="detail_date">Date</string>
+    <string name="detail_updated">Last updated</string>
+    <string name="close">Close</string>
+
+    <!-- Financial Overview -->
+    <string name="overview_title">Financial Overview</string>
+    <string name="net_balance_label">NET BALANCE</string>
+    <string name="net_balance_formula">Calculated as Total Income − Total Expenses (no currency conversion)</string>
+    <string name="total_income_label">Total income</string>
+    <string name="total_expenses_label">Total expenses</string>
+    <string name="period_comparison_title">Summary by period</string>
+    <string name="period_today">Today</string>
+    <string name="period_this_month">This month</string>
+    <string name="period_all_time">All time</string>
+    <string name="net_short">Net</string>
+
+    <!-- Widget -->
+    <string name="widget_description">Monthly income, expenses, net balance, and quick-add shortcuts</string>
+    <string name="widget_title">PocketLedger</string>
+    <string name="widget_income_label">Income</string>
+    <string name="widget_expenses_label">Expenses</string>
+    <string name="widget_net_label">Net</string>
+    <string name="widget_add_income">+ Income</string>
+    <string name="widget_add_expense">+ Expense</string>
+    <string name="widget_preset_coffee">-$5 Coffee</string>
+    <string name="widget_preset_lunch">-$15 Lunch</string>
+    <string name="widget_preset_added">Added %1$s</string>
+
+    <!-- Easter Egg -->
+    <string name="easter_egg_title">PocketLedger Vault Unlocked</string>
+    <string name="easter_egg_subtitle">100% offline • 0 bytes sent to the cloud</string>
+    <string name="easter_egg_next_fortune">New fortune</string>
 </resources>

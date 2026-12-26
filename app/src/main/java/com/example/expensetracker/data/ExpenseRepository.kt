@@ -34,6 +34,7 @@ interface ExpenseRepository {
 
 class RoomExpenseRepository(
     private val dao: ExpenseDao,
+    private val onDataChanged: () -> Unit = {},
 ) : ExpenseRepository {
     override fun observeExpenses(category: Category?): Flow<List<Expense>> =
         dao.observeExpenses(category?.name)
@@ -45,28 +46,40 @@ class RoomExpenseRepository(
         description: String,
         category: Category,
         createdAt: Long,
-    ): Long = dao.insert(
-        Expense(
-            amountMinor = amountMinor,
-            description = description,
-            category = category,
-            createdAt = createdAt,
-        ),
-    )
+    ): Long {
+        val id = dao.insert(
+            Expense(
+                amountMinor = amountMinor,
+                description = description,
+                category = category,
+                createdAt = createdAt,
+            ),
+        )
+        onDataChanged()
+        return id
+    }
 
     override suspend fun updateExpense(
         id: Long,
         amountMinor: Long,
         description: String,
         category: Category,
-    ): Boolean = dao.updateFields(
-        id = id,
-        amountMinor = amountMinor,
-        description = description,
-        category = category,
-    ) > 0
+    ): Boolean {
+        val updated = dao.updateFields(
+            id = id,
+            amountMinor = amountMinor,
+            description = description,
+            category = category,
+        ) > 0
+        if (updated) {
+            onDataChanged()
+        }
+        return updated
+    }
 
     override suspend fun deleteExpense(id: Long) {
-        dao.deleteById(id)
+        if (dao.deleteById(id) > 0) {
+            onDataChanged()
+        }
     }
 }

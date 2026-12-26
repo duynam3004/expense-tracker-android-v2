@@ -13,10 +13,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val container = (application as ExpenseApplication).container
+        val quickRoute = intent?.getStringExtra(EXTRA_START_ROUTE)
         setContent {
             ExpenseTrackerTheme {
-                ExpenseTrackerApp(container = container)
+                ExpenseTrackerApp(
+                    container = container,
+                    initialQuickRoute = quickRoute,
+                )
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_START_ROUTE = "extra_start_route"
     }
 }

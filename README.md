@@ -2,7 +2,7 @@
 
 An offline-first Android expense tracker built with **Kotlin + Jetpack Compose (Material 3)**. It lets a user record, edit, categorize, review, filter, and delete expenses, see totals and a category spending breakdown, and choose a display currency. All data stays on the device; there is no account, network access, analytics, or seeded transaction data.
 
-> **Current verification status (2026-12-26, v1.1.0):** 78 local JVM tests pass; `:app:lintDebug` reports 0 errors and 3 warnings; `:app:assembleDebug` and `:app:assembleDebugAndroidTest` succeed; `dist/expense-tracker-1.1.0-debug.apk` is built and hashed. On-device instrumentation tests (16 tests in `androidTest`) and v1.1.0 manual/screenshot passes were **not executed on v1.1.0** because the physical device was disconnected and the local Android emulator lacks hardware acceleration (AEHD/WHPX). The 13 screenshots in `docs/screenshots/` and the v1.0.0 manual record remain from the v1.0.0 Xiaomi 25080RABDG pass. See [Testing](#testing).
+> **Current verification status (2026-12-26, v1.1.0):** 89 local JVM tests pass; `:app:lintDebug` reports 0 errors; `:app:assembleDebug` and `:app:assembleDebugAndroidTest` succeed (17 instrumentation tests compiled); `dist/expense-tracker-1.1.0-debug.apk` is built and hashed. On-device instrumentation tests and v1.1.0 manual/screenshot passes were **not executed on v1.1.0** because the physical device was disconnected and the local Android emulator lacks hardware acceleration (AEHD/WHPX — see [`docs/VIRTUAL_TESTING_ENVIRONMENT.md`](docs/VIRTUAL_TESTING_ENVIRONMENT.md)). The 13 screenshots in `docs/screenshots/` and the v1.0.0 manual record remain from the v1.0.0 Xiaomi 25080RABDG pass. See [Testing](#testing).
 
 ## Deliverables
 
@@ -12,6 +12,7 @@ An offline-first Android expense tracker built with **Kotlin + Jetpack Compose (
 | Installable debug APK | [`dist/expense-tracker-1.1.0-debug.apk`](dist/expense-tracker-1.1.0-debug.apk) |
 | Build and architecture documentation | This README |
 | Manual physical-device test plan and execution record | [`docs/MANUAL_TESTING.md`](docs/MANUAL_TESTING.md) |
+| Virtual testing environment investigation | [`docs/VIRTUAL_TESTING_ENVIRONMENT.md`](docs/VIRTUAL_TESTING_ENVIRONMENT.md) |
 | Device install helper | [`scripts/install-debug.ps1`](scripts/install-debug.ps1) |
 | Real app screenshots (13 PNGs) | [`docs/screenshots/`](docs/screenshots/) — indexed in [Screenshots](#screenshots) |
 
@@ -27,6 +28,9 @@ An offline-first Android expense tracker built with **Kotlin + Jetpack Compose (
 | FR-06 Filter by category | `selectedCategory` + `flatMapLatest` → DAO query with optional category; “All” shows all-time total, a category shows its subtotal and count | `HomeViewModelTest`, `ExpenseDatabaseTest`, `ExpenseTrackerUiTest.categoryFilter_changesTotalAndVisibleExpenses`, `emptyFilter_showsCategorySpecificEmptyStateAndZeroSubtotal` |
 | FR-07 Delete transactions | Delete icon → confirmation dialog → `deleteExpense(id)`; failure shows snackbar and leaves data intact | `HomeViewModelTest`, `ExpenseDatabaseTest`, `ExpenseTrackerUiTest.deleteExpense_requiresConfirmationAndUpdatesTotal` |
 | FR-08 Local persistence | Room database file `expenses.db`; DataStore preferences file `settings`; survives process restart and database close/reopen | `ExpenseDatabaseTest` (including file-backed close/reopen), `UserPreferencesPersistenceTest`, `ExpenseDatabaseInstrumentedTest` (real device), `ExpenseTrackerUiTest.activityRecreation_keepsSavedExpenses`, manual force-stop/relaunch |
+| Earnings & Income Sources | `Income`, `IncomeSource`, `IncomeDao`, `RoomIncomeRepository`, `EarningsScreen`, `IncomeFormScreen` (Today/Month/All-time totals, source & date filters, source CRUD preserving historical records) | `IncomeDatabaseTest`, `EarningsViewModelTest`, `IncomeFormViewModelTest`, `ExpenseTrackerUiTest` |
+| Financial Overview | `FinancialSummaryCalculator`, `OverviewViewModel`, `OverviewScreen` (Today/Month/All-time Income, Expenses, Net Balance = Income − Expenses) | `FinancialSummaryCalculatorTest`, `ExpenseTrackerUiTest` |
+| Home-Screen Widget | `PocketLedgerWidgetProvider` (monthly income/expenses/net balance, `+ Income`, `+ Expense`, `-$5 Coffee` / `-$15 Lunch` presets, compact size adaptation) | `WidgetProviderTest` |
 | Offline-first | No `INTERNET` permission, no network calls, no accounts, no paid APIs | APK badging and on-device `dumpsys package` checks; manual airplane-mode add/delete/relaunch |
 | No seeded data | Fresh database starts empty; no prepopulated rows or callbacks | `ExpenseDatabaseTest` (fresh DB empty), `ExpenseTrackerUiTest.freshInstall_showsEmptyStateAndZeroTotal` (device) |
 | Configurable display currency | USD, EUR, GBP, INR, NGN; formatting only, never converts stored amounts; persisted in DataStore | `DisplayCurrencyTest`, `HomeViewModelTest`, `UserPreferencesPersistenceTest`, `ExpenseTrackerUiTest.currencyPicker_reformatsWithoutConvertingOrClosingDialog` (device) |
@@ -71,9 +75,9 @@ app/src/main/java/com/example/expensetracker/
 │   └── theme/                      # Material 3 light/dark palette + typography
 └── util/ExpenseDateFormatter.kt    # English "MMM d, yyyy · h:mm a" (Locale.US default)
 
-app/src/test/                       # Local JVM tests (78 tests, executed)
-app/src/androidTest/                # Device instrumentation tests (16 tests, compiled)
-app/schemas/.../1.json              # Exported Room schema
+app/src/test/                       # Local JVM tests (89 tests, executed)
+app/src/androidTest/                # Device instrumentation tests (17 tests, compiled)
+app/schemas/.../1.json, 2.json      # Exported Room schemas (v1 & v2)
 docs/MANUAL_TESTING.md              # Physical-device checklist, execution record, troubleshooting
 docs/screenshots/                   # 13 real device screenshots from v1.0.0 + index
 scripts/install-debug.ps1           # adb install + launch helper
@@ -186,8 +190,8 @@ See [`docs/MANUAL_TESTING.md`](docs/MANUAL_TESTING.md) for the manual checklist,
 | Property | Value |
 |----------|-------|
 | File | `dist/expense-tracker-1.1.0-debug.apk` |
-| Size | 15,185,283 bytes |
-| SHA-256 | `A57FCCFDCCF2DAC59356980DA7188250303F36588DC68A4AB06ADED8B15138C0` |
+| Size | 15,217,509 bytes |
+| SHA-256 | `0BFE8B9C52989FD686C250A8C0A9E3A9749C720F75C2E16F167881ADC9175F81` |
 | Package | `com.example.expensetracker` |
 | Version | `1.1.0` (versionCode 2) |
 | minSdk / targetSdk / compileSdk | 26 / 37 / 37.1 |
@@ -198,7 +202,7 @@ This is a **debug-signed testing APK**, not a Play Store release. Release signin
 
 ## Testing
 
-All local JVM tests, lint, and APK builds below were executed on **2026-12-26** with Android Studio JBR, Android SDK 37.1, Gradle 9.6.0, and the v1.1.0 debug APK (SHA-256 `A57FCCFD…138C0`).
+All local JVM tests, lint, and APK builds below were executed on **2026-12-26** with Android Studio JBR, Android SDK 37.1, Gradle 9.6.0, and the v1.1.0 debug APK (SHA-256 `0BFE8B9C…5F81`).
 
 ### Local JVM tests (executed)
 
@@ -219,8 +223,13 @@ Result: **BUILD SUCCESSFUL**. XML reports in `app/build/test-results/testDebugUn
 | `HomeViewModelTest` | 14 | 14 passed | Empty start, all-time total, large-total exactness, category filter + subtotal, empty filter, live updates, delete confirm/dismiss/failure, currency change without conversion, currency failure, load error |
 | `ExpenseFormViewModelTest` | 25 | 25 passed | Add validation/decimals/trimmed save/duplicate-save guard/insert failure + retry/100-char cap/category replacement; Edit prefill, update, validation, double-tap guard, update failure + retry, missing record at load/save, load failure + retry |
 | `ExpenseDatabaseTest` (Robolectric, real Room) | 15 | 15 passed | Fresh DB empty, field round-trip, all categories/boundary values, ordering + tie-breaker, category filter, insert/delete/update observation, targeted update preserving `id`/`createdAt`/order, unknown-id no-op, id growth, **file-backed close/reopen persistence** |
+| `IncomeDatabaseTest` (Robolectric, real Room) | 2 | 2 passed | Default source seeding, income close/reopen persistence, custom source delete preserving incomes, **v1 → v2 migration preserving expenses** |
+| `FinancialSummaryCalculatorTest` | 2 | 2 passed | Daily/monthly/all-time income, expense, and negative/positive net balance; signed currency formatting |
+| `EarningsViewModelTest` | 2 | 2 passed | Today/month/all-time totals, source & date filters, custom source add/rename/delete preserving historical records |
+| `IncomeFormViewModelTest` | 3 | 3 passed | Optional description add, validation, edit prefill & update preserving `id`/`createdAt` |
+| `WidgetProviderTest` (Robolectric) | 2 | 2 passed | Monthly income/expenses/negative net balance rendering, compact layout row hiding |
 | `UserPreferencesPersistenceTest` (Robolectric, real DataStore) | 1 | 1 passed | Default USD, write/read, new repository instance reads persisted currency |
-| **Total** | **78** | **78 passed, 0 failed, 0 skipped** | |
+| **Total** | **89** | **89 passed, 0 failed, 0 skipped** | |
 
 Additional executed checks:
 
@@ -235,7 +244,7 @@ Additional executed checks:
 
 ### On-device instrumentation tests (compiled for v1.1.0; v1.0.0 executed on device)
 
-`./gradlew :app:assembleDebugAndroidTest` succeeded for all **16** tests in `androidTest` (`ExpenseTrackerUiTest`: 15 tests including 5 edit-flow tests and 1 spending-breakdown test; `ExpenseDatabaseInstrumentedTest`: 1 test). On-device execution on v1.1.0 was **not performed** because the physical Xiaomi device was disconnected and the local Android emulator lacks hardware acceleration (`accel: 6` — AEHD/WHPX not installed). The 10-test v1.0.0 suite previously passed on the physical Xiaomi 25080RABDG (`tests="10" failures="0" errors="0" skipped="0"`).
+`./gradlew :app:assembleDebugAndroidTest` succeeded for all **17** tests in `androidTest` (`ExpenseTrackerUiTest`: 16 tests including 5 edit-flow tests, 1 spending-breakdown test, and 1 earnings/overview net-balance test; `ExpenseDatabaseInstrumentedTest`: 1 test). On-device execution on v1.1.0 was **not performed** because the physical Xiaomi device was disconnected and the local Android emulator lacks hardware acceleration (`accel: 6` — AEHD/WHPX not installed). The 10-test v1.0.0 suite previously passed on the physical Xiaomi 25080RABDG (`tests="10" failures="0" errors="0" skipped="0"`).
 
 Device: **Xiaomi 25080RABDG** (`lapis_global`), Android **17 (API 37)**, HyperOS, physical display 1280×2772 at 520 dpi, Vietnamese system locale, dark theme.
 

@@ -62,6 +62,10 @@ Record pass/fail and any notes while working through these steps. The app starts
 | 14 | Turn on airplane mode (or disable Wi-Fi and mobile data), force-stop, and launch again. Add another expense. | Everything works offline; the new expense is saved and included in the total. | Offline-first |
 | 15 | Reboot the phone and launch the app. | Previously saved expenses and the selected display currency are still present. | FR-08 |
 | 16 | Optional: run `adb shell dumpsys package com.example.expensetracker`, then search the output for `INTERNET` (for example pipe it to `Select-String -Pattern "INTERNET"`). | No `android.permission.INTERNET` entry. | Offline/privacy |
+| 17 | Switch to **Earnings** tab, add `100.00` (`Freelance`, optional blank description). | Monthly, Today, and All-time totals show `$100.00`; row shows `+$100.00`. | 6.1, 6.2 |
+| 18 | Open **Sources**, add custom source `Tutoring`, rename it, then delete it after logging an entry. | Custom source is removed from the list, but the historical income record remains intact. | 6.3 |
+| 19 | Switch to **Overview** tab and toggle **Today / This month / All time**. | Net balance equals `Total income − Total expenses` (including negative balances when expenses exceed income). | 6.4 |
+| 20 | Add the **PocketLedger** home-screen widget and tap `-$5 Coffee` / `+ Income`. | Widget shows monthly income, expenses, net balance, adapts when resized smaller, and refreshes after changes. | 6.5 |
 
 ## 4. Automated tests on a device
 
@@ -71,9 +75,9 @@ The instrumentation tests use a custom runner (`ExpenseTestRunner`) that swaps i
 .\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-Current suite (16 tests, compiled for v1.1.0):
+Current suite (17 tests, compiled for v1.1.0):
 
-- `ExpenseTrackerUiTest` — 15 Compose end-to-end tests: fresh empty state, add, newest row visible at top in a long list, validation, category filter + subtotal, empty filter, delete cancel/confirm, currency picker, activity recreation, 5 edit-flow tests (prefill, update, category change under active filter, back leaves unchanged, edit validation), and spending breakdown share/tap-to-filter.
+- `ExpenseTrackerUiTest` — 16 Compose end-to-end tests: fresh empty state, add, newest row visible at top in a long list, validation, category filter + subtotal, empty filter, delete cancel/confirm, currency picker, activity recreation, 5 edit-flow tests, spending breakdown share/tap-to-filter, and earnings + financial overview net balance.
 - `ExpenseDatabaseInstrumentedTest` — 1 real-device Room test: insert, close, reopen, verify rows/order/filter, update preserving `id`/`createdAt`, close, reopen, delete, close, reopen, verify deletion.
 
 Last executed on-device result (v1.0.0): **10 tests, 0 failures, 0 errors, 0 skipped** on `25080RABDG - 17` (see `app/build/outputs/androidTest-results/connected/debug/TEST-25080RABDG - 17.xml`). v1.1.0 tests were compiled via `:app:assembleDebugAndroidTest` but not executed on-device because the physical device was disconnected and the local emulator lacks AEHD/WHPX acceleration.

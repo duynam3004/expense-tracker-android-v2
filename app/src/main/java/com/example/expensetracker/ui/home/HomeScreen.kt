@@ -2,6 +2,8 @@ package com.example.expensetracker.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,6 +85,7 @@ fun HomeRoute(
     container: AppContainer,
     onAddExpense: () -> Unit,
     onEditExpense: (Long) -> Unit,
+    bottomBar: @Composable () -> Unit = {},
 ) {
     val factory = remember(container) {
         HomeViewModel.factory(
@@ -117,6 +120,7 @@ fun HomeRoute(
         onDeleteRequested = viewModel::requestDelete,
         onDeleteDismissed = viewModel::dismissDelete,
         onDeleteConfirmed = viewModel::confirmDelete,
+        bottomBar = bottomBar,
     )
 }
 
@@ -133,18 +137,32 @@ fun HomeScreen(
     onDeleteDismissed: () -> Unit,
     onDeleteConfirmed: () -> Unit,
     modifier: Modifier = Modifier,
+    bottomBar: @Composable () -> Unit = {},
 ) {
     var showCurrencyPicker by rememberSaveable { mutableStateOf(false) }
+    var titleTapCount by remember { mutableStateOf(0) }
+    var showEasterEgg by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = bottomBar,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
                         text = stringResource(R.string.home_title),
                         style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            titleTapCount += 1
+                            if (titleTapCount >= 7) {
+                                titleTapCount = 0
+                                showEasterEgg = true
+                            }
+                        },
                     )
                 },
                 actions = {
@@ -283,6 +301,64 @@ fun HomeScreen(
             onDismiss = onDeleteDismissed,
         )
     }
+
+    if (showEasterEgg) {
+        LedgerVaultEasterEggDialog(
+            expenseCount = state.expenses.size,
+            totalFormatted = state.currency.format(state.totalMinor),
+            onDismiss = { showEasterEgg = false },
+        )
+    }
+}
+
+@Composable
+private fun LedgerVaultEasterEggDialog(
+    expenseCount: Int,
+    totalFormatted: String,
+    onDismiss: () -> Unit,
+) {
+    val fortunes = remember {
+        listOf(
+            "A penny tracked offline is a penny that stays yours.",
+            "Zero trackers, zero ads, 100% local SQLite serenity.",
+            "Future you already thanks present you for logging that receipt.",
+            "Net balance is temporary; clean data hygiene is forever.",
+        )
+    }
+    var fortuneIndex by remember { mutableStateOf(0) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.easter_egg_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.easter_egg_subtitle),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = "Visible entries: $expenseCount • Total: $totalFormatted",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = "“${fortunes[fortuneIndex]}”",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { fortuneIndex = (fortuneIndex + 1) % fortunes.size }) {
+                Text(stringResource(R.string.easter_egg_next_fortune))
+            }
+        },
+    )
 }
 
 @Composable
@@ -757,7 +833,7 @@ private fun DeleteExpenseDialog(
 }
 
 @Composable
-private fun CurrencyPickerDialog(
+internal fun CurrencyPickerDialog(
     currentCurrency: DisplayCurrency,
     onCurrencySelected: (DisplayCurrency) -> Unit,
     onDismiss: () -> Unit,
